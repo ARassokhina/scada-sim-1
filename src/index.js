@@ -1,38 +1,86 @@
 import { SVG } from '@svgdotjs/svg.js';
-import '@svgdotjs/svg.panzoom.js'
+import '@svgdotjs/svg.panzoom.js';
 
-let draw;               // главный SVG-холст
-let sensorsGroup;       // группа для всех датчиков (очищается при обновлении)
+let draw;
+let sensorsGroup;
 let selectedSensor = null;
-let currentSensors = []; // храним последние данные, чтобы перерисовать при выборе
+let currentSensors = [];
 
 document.addEventListener('DOMContentLoaded', () => {
-	draw = SVG().addTo('#canvas-container').size('100%', '100%');
+	const container = document.getElementById('canvas-container');
+	const width = container.clientWidth || 800;
+	const height = container.clientHeight || 600;
+
+	draw = SVG().addTo(container)
+		.size('100%', '100%')
+		.viewbox(0, 0, width, height);
+
 	createCanvas();
 	initPanZoom();
 	fetchSensors();
 	setInterval(fetchSensors, 2000);
+
+	window.addEventListener('resize', () => {
+		const w = container.clientWidth;
+		const h = container.clientHeight;
+		draw.viewbox(0, 0, w, h);
+	});
 });
 
 function createCanvas() {
-	const gridSize = 40;
-	const pattern = draw.pattern(gridSize, gridSize, (add) => {
-		add.rect(gridSize, gridSize).fill('#26375D');
-		add.line(0, 0, 0, gridSize).stroke({ color: '#385088', width: 1 });
-		add.line(0, 0, gridSize, 0).stroke({ color: '#385088', width: 1 });
-	});
-	// Фон на весь холст
-	draw.rect('100%', '100%').fill(pattern);
-
-	// Отдельная группа для датчиков (будет очищаться)
+	// Фон больше не рисуется в SVG – он задан через CSS.
 	sensorsGroup = draw.group();
 }
+
+function initPanZoom() {
+	let panZoomSwitchOn = () => {
+		draw.panZoom(
+			{
+				zoomMin: 0.5,
+				zoomMax: 3,
+				zoomFactor: 0.1,
+				margins: false,
+			});
+	}
+	panZoomSwitchOn();
+	draw.on('zoom', (ev) => {
+		let detail = ev.detail;
+	});
+	let panZoom = 1;
+	draw.mousedown((event) => {
+		event.target.style.cursor = 'grab';
+		if (event.ctrlKey || event.buttons === 2) {
+			draw.panZoom(false);
+			panZoom = 0;
+		}
+	});
+	draw.mouseup(() => {
+		event.target.style.cursor = 'default';
+		if (!panZoom) panZoomSwitchOn();
+		panZoom = 1;
+	});
+	draw.on('panEnd', () => {
+
+	});
+
+}
+
+window.zoomIn = () => {
+	draw.zoom(0.1, { x: draw.node.clientWidth / 2, y: draw.node.clientHeight / 2 });
+};
+window.zoomOut = () => {
+	draw.zoom(-0.1, { x: draw.node.clientWidth / 2, y: draw.node.clientHeight / 2 });
+};
+window.zoomReset = () => {
+	draw.zoom(1);
+	draw.pan(0, 0);
+};
 
 async function fetchSensors() {
 	try {
 		const response = await fetch('http://127.0.0.1:5000/api/sensors');
 		const sensors = await response.json();
-		currentSensors = sensors;   // сохраняем
+		currentSensors = sensors;
 		renderSensors(sensors);
 		document.getElementById('updateTime').innerHTML =
 			`Последнее обновление: ${new Date().toLocaleTimeString()}`;
@@ -49,12 +97,7 @@ function getStatus(value, min_val, max_val) {
 
 function renderSensors(sensors) {
 	if (!sensorsGroup) return;
-
-	// Очищаем все старые датчики (фон и Defs остаются)
 	sensorsGroup.clear();
-
-	const containerWidth = draw.node.clientWidth || 800;
-	const containerHeight = draw.node.clientHeight || 600;
 
 	const cols = 3;
 	const rows = Math.ceil(sensors.length / cols);
@@ -62,8 +105,8 @@ function renderSensors(sensors) {
 	const cardHeight = 120;
 	const gapX = 40;
 	const gapY = 40;
-	const startX = 0;
-	const startY = 0;
+	const startX = 100;
+	const startY = 100;
 
 	sensors.forEach((sensor, index) => {
 		const col = index % cols;
@@ -79,16 +122,12 @@ function renderSensors(sensors) {
 
 		const isSelected = selectedSensor && sensor.kks === selectedSensor.kks;
 
-		// Создаём группу внутри sensorsGroup
-		const group = SVG()
+		// Вложенный SVG (как вы просили)
+		const nested = SVG()
 			.addClass('sensor-group')
-			.data('sensor', sensor)
+			.data('sensor', sensor);
 
-
-
-
-		// Фон карточки (координаты относительно группы: 0,0)
-		group.rect(cardWidth, cardHeight)
+		nested.rect(cardWidth, cardHeight)
 			.radius(8)
 			.fill('#ffffff')
 			.stroke({
@@ -96,47 +135,37 @@ function renderSensors(sensors) {
 				color: isSelected ? '#2c3e50' : '#cccccc'
 			});
 
-		// Индикатор статуса (круг)
-		group.circle(12)
+		nested.circle(12)
 			.fill(statusColor)
 			.move(10, 10);
 
-		// Название датчика
-		group.text(sensor.name)
+		nested.text(sensor.name)
 			.font({ size: 14, weight: 'bold', fill: '#333333' })
 			.move(30, 8);
 
-		// KKS код
-		group.text(sensor.kks)
+		nested.text(sensor.kks)
 			.font({ size: 10, fill: '#777777' })
 			.move(30, 26);
 
-		// Значение + единица измерения
-		group.text(`${sensor.current_val} ${sensor.unit}`)
+		nested.text(`${sensor.current_val} ${sensor.unit}`)
 			.font({ size: 18, weight: 'bold', fill: statusColor })
 			.move(10, 50);
 
-		// Диапазон min – max
-		group.text(`${sensor.min_val} – ${sensor.max_val} ${sensor.unit}`)
+		nested.text(`${sensor.min_val} – ${sensor.max_val} ${sensor.unit}`)
 			.font({ size: 10, fill: '#999999' })
 			.move(10, 75);
 
+		nested.click(() => selectSensor(sensor));
 
-
-		// Клик по датчику
-		group.click(() => selectSensor(sensor));
-		group.attr('x', x);
-		group.attr('y', y)
-
-
-		sensorsGroup.add(group)
+		nested.attr('x', x);
+		nested.attr('y', y);
+		sensorsGroup.add(nested);
 	});
 }
 
 function selectSensor(sensor) {
 	selectedSensor = sensor;
 
-	// Обновляем правую панель
 	document.getElementById('sensor-detail-name').textContent = sensor.name;
 	document.getElementById('detail-kks').textContent = sensor.kks;
 	document.getElementById('detail-value').textContent = sensor.current_val;
@@ -145,8 +174,7 @@ function selectSensor(sensor) {
 	const status = getStatus(sensor.current_val, sensor.min_val, sensor.max_val);
 	const statusText =
 		status === 'critical' ? 'Критический' :
-			status === 'warning' ? 'Предупреждение' :
-				'Норма';
+			status === 'warning' ? 'Предупреждение' : 'Норма';
 	const statusEl = document.getElementById('detail-status');
 	statusEl.textContent = statusText;
 	statusEl.className = `status-${status}`;
@@ -154,41 +182,9 @@ function selectSensor(sensor) {
 	document.getElementById('detail-min').textContent = sensor.min_val;
 	document.getElementById('detail-max').textContent = sensor.max_val;
 
-	// Показываем блок с информацией
-	document.getElementById('no-selection').style.display = 'none';
 	document.getElementById('sensor-detail-info').style.display = 'block';
 
-	// Мгновенно перерисовываем холст, чтобы обновить выделение
 	if (currentSensors.length > 0) {
 		renderSensors(currentSensors);
 	}
 }
-
-function initPanZoom() {
-	// Параметры:
-	// - zoomMin / zoomMax: пределы масштаба
-	// - zoomFactor: шаг зума колёсиком
-	// - panButton: кнопка мыши для перетаскивания (middle – средняя кнопка)
-	// - wheelZoom: true (по умолчанию) – зум колёсиком
-	// Левый клик остаётся свободным для выбора датчиков.
-	draw.panZoom({
-		panButton: 'middle',    // перетаскивание средней кнопкой
-		zoomMin: 0.5,
-		zoomMax: 3,
-		zoomFactor: 0.1,
-		wheelZoom: true
-	});
-}
-
-// Для удобства добавим кнопки управления зумом (можно вызвать из HTML)
-// Функции, которые можно привязать к кнопкам
-window.zoomIn = () => {
-	draw.zoom(0.1, { x: draw.node.clientWidth / 2, y: draw.node.clientHeight / 2 });
-};
-window.zoomOut = () => {
-	draw.zoom(-0.1, { x: draw.node.clientWidth / 2, y: draw.node.clientHeight / 2 });
-};
-window.zoomReset = () => {
-	draw.zoom(1);           // вернуть исходный масштаб
-	draw.pan(0, 0);         // сбросить смещение
-};
