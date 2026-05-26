@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SCADA - Мониторинг датчиков</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin: 10px 0;
+        }
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        #canvas-container {
+            flex: 3;
+            background: white;
+            border-right: 2px solid #ccc;
+            position: relative;
+        }
+        #sidebar {
+            flex: 1;
+            background: #fafafa;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: -2px 0 5px rgba(0,0,0,0.1);
+        }
+        .sidebar-section {
+            margin-bottom: 20px;
+        }
+        .sidebar-section h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .sensor-detail-value {
+            font-size: 24px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        .status-normal { color: green; }
+        .status-warning { color: orange; }
+        .status-critical { color: red; }
+        .sensor-param {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+        }
+        .update-time {
+            text-align: center;
+            padding: 5px;
+            font-size: 12px;
+            color: gray;
+            background: #eee;
+        }
+        /* Стили для SVG элементов (могут быть inline) */
+        .sensor-group {
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<h1>SCADA Мониторинг</h1>
+<div class="main-container">
+    <div id="canvas-container"></div>
+    <div id="sidebar">
+        <div class="sidebar-section">
+            <h3>Информация о датчике</h3>
+            <p id="sensor-detail-name">Выберите датчик на схеме</p>
+            <div id="sensor-detail-info" style="display: none;">
+                <p><strong>KKS:</strong> <span id="detail-kks"></span></p>
+                <p><strong>Значение:</strong> <span id="detail-value" class="sensor-detail-value"></span> <span id="detail-unit"></span></p>
+                <p><strong>Статус:</strong> <span id="detail-status"></span></p>
+                <div class="sensor-param">
+                    <span>Мин. значение:</span> <span id="detail-min"></span>
+                </div>
+                <div class="sensor-param">
+                    <span>Макс. значение:</span> <span id="detail-max"></span>
+                </div>
+            </div>
+        </div>
+        <div style="text-align:center; padding:5px; background:#ecf0f1;">
+            <button onclick="zoomIn()">🔍+</button>
+            <button onclick="zoomOut()">🔍-</button>
+            <button onclick="zoomReset()">↺ Сброс</button>
+            <span style="margin-left:20px; font-size:12px; color:#555;">
+        🖱️ Колёсико – зум | Средняя кнопка – перемещение
+    </span>
+        </div>
+    </div>
+</div>
+<div id="updateTime" class="update-time"></div>
+
+<script src="src/index.js" type="module"></script>
+</body>
+</html>

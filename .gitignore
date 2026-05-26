@@ -1,0 +1,7 @@
+__pycache__/
+.idea/
+.env
+*.pyc
+venv/back/venv/
+idea/
+package-lock.json
