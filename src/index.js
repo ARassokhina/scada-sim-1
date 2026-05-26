@@ -25,10 +25,15 @@ document.addEventListener('DOMContentLoaded', () => {
 		const h = container.clientHeight;
 		draw.viewbox(0, 0, w, h);
 	});
+
+	// Обработчики кнопок добавления
+	document.getElementById('add-sensor-btn').addEventListener('click', showAddForm);
+	document.getElementById('cancel-add-sensor').addEventListener('click', hideAddForm);
+	document.getElementById('submit-new-sensor').addEventListener('click', addNewSensor);
+	document.getElementById('delete-sensor-btn').addEventListener('click', deleteSelectedSensor);
 });
 
 function createCanvas() {
-	// Фон больше не рисуется в SVG – он задан через CSS.
 	sensorsGroup = draw.group();
 }
 
@@ -76,6 +81,102 @@ window.zoomReset = () => {
 	draw.pan(0, 0);
 };
 
+// Переключение на форму добавления
+function showAddForm() {
+	document.getElementById('no-selection').style.display = 'none';
+	document.getElementById('sensor-detail-info').style.display = 'none';
+	document.getElementById('add-sensor-form').style.display = 'block';
+}
+
+function hideAddForm() {
+	document.getElementById('add-sensor-form').style.display = 'none';
+	// Если был выбран датчик, показать его снова
+	if (selectedSensor) {
+		document.getElementById('no-selection').style.display = 'none';
+		document.getElementById('sensor-detail-info').style.display = 'block';
+	} else {
+		document.getElementById('no-selection').style.display = 'block';
+	}
+}
+
+// Отправка нового датчика на сервер
+async function addNewSensor() {
+	const name = document.getElementById('new-name').value.trim();
+	const kks = document.getElementById('new-kks').value.trim();
+	const min_val = parseFloat(document.getElementById('new-min').value);
+	const max_val = parseFloat(document.getElementById('new-max').value);
+	const unit = document.getElementById('new-unit').value.trim();
+	const type = document.getElementById('new-type').value;
+
+	if (!name || !kks || isNaN(min_val) || isNaN(max_val)) {
+		alert('Заполните обязательные поля (название, KKS, мин/макс значения)');
+		return;
+	}
+
+	const newSensor = {
+		name: name,
+		kks: kks,
+		min_val: min_val,
+		max_val: max_val,
+		unit: unit,
+		type: type,
+		current_val: min_val  // начальное значение
+	};
+
+	try {
+		const response = await fetch('http://127.0.0.1:5000/api/sensors', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(newSensor)
+		});
+
+		if (!response.ok) {
+			const err = await response.json();
+			alert('Ошибка: ' + (err.error || 'Не удалось создать датчик'));
+			return;
+		}
+
+		// Очистка полей
+		document.getElementById('new-name').value = '';
+		document.getElementById('new-kks').value = '';
+		document.getElementById('new-min').value = '';
+		document.getElementById('new-max').value = '';
+		document.getElementById('new-unit').value = '';
+
+		// Скрываем форму и обновляем список
+		hideAddForm();
+		await fetchSensors();  // немедленное обновление
+	} catch (error) {
+		console.error('Ошибка добавления:', error);
+		alert('Сетевая ошибка');
+	}
+}
+
+// Удаление выбранного датчика
+async function deleteSelectedSensor() {
+	if (!selectedSensor) return;
+	if (!confirm(`Удалить датчик "${selectedSensor.name}" (${selectedSensor.kks})?`)) return;
+
+	try {
+		const response = await fetch(`http://127.0.0.1:5000/api/sensors/${selectedSensor.id}`, {
+			method: 'DELETE'
+		});
+
+		if (!response.ok) {
+			const err = await response.json();
+			alert('Ошибка: ' + (err.error || 'Не удалось удалить'));
+			return;
+		}
+
+		selectedSensor = null;
+		document.getElementById('sensor-detail-info').style.display = 'none';
+		document.getElementById('no-selection').style.display = 'block';
+		await fetchSensors();
+	} catch (error) {
+		console.error('Ошибка удаления:', error);
+	}
+}
+
 async function fetchSensors() {
 	try {
 		const response = await fetch('http://127.0.0.1:5000/api/sensors');
@@ -105,8 +206,8 @@ function renderSensors(sensors) {
 	const cardHeight = 120;
 	const gapX = 40;
 	const gapY = 40;
-	const startX = 100;
-	const startY = 100;
+	const startX = 0;
+	const startY = 0;
 
 	sensors.forEach((sensor, index) => {
 		const col = index % cols;
@@ -122,7 +223,6 @@ function renderSensors(sensors) {
 
 		const isSelected = selectedSensor && sensor.kks === selectedSensor.kks;
 
-		// Вложенный SVG (как вы просили)
 		const nested = SVG()
 			.addClass('sensor-group')
 			.data('sensor', sensor);
@@ -182,6 +282,8 @@ function selectSensor(sensor) {
 	document.getElementById('detail-min').textContent = sensor.min_val;
 	document.getElementById('detail-max').textContent = sensor.max_val;
 
+	document.getElementById('no-selection').style.display = 'none';
+	document.getElementById('add-sensor-form').style.display = 'none';
 	document.getElementById('sensor-detail-info').style.display = 'block';
 
 	if (currentSensors.length > 0) {
